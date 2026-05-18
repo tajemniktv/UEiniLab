@@ -37,19 +37,19 @@ export function markdownToHtml(markdown: string): string {
     if (line.startsWith('# ')) {
       closeList();
       closeTable();
-      html.push(`<h1>${inlineMarkdown(line.slice(2))}</h1>`);
+      html.push('<h1>' + inlineMarkdown(line.slice(2)) + '</h1>');
       continue;
     }
     if (line.startsWith('## ')) {
       closeList();
       closeTable();
-      html.push(`<h2>${inlineMarkdown(line.slice(3))}</h2>`);
+      html.push('<h2>' + inlineMarkdown(line.slice(3)) + '</h2>');
       continue;
     }
     if (line.startsWith('### ')) {
       closeList();
       closeTable();
-      html.push(`<h3>${inlineMarkdown(line.slice(4))}</h3>`);
+      html.push('<h3>' + inlineMarkdown(line.slice(4)) + '</h3>');
       continue;
     }
     if (isMarkdownTableRow(line)) {
@@ -68,7 +68,7 @@ export function markdownToHtml(markdown: string): string {
         continue;
       }
       if (!inTable && pendingTableRow) {
-        html.push(`<p>${inlineMarkdown(pendingTableRow.join(' | '))}</p>`);
+        html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
         pendingTableRow = undefined;
       }
       if (hasMarkdownTableDivider(cells)) continue;
@@ -80,7 +80,7 @@ export function markdownToHtml(markdown: string): string {
       continue;
     }
     if (pendingTableRow) {
-      html.push(`<p>${inlineMarkdown(pendingTableRow.join(' | '))}</p>`);
+      html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
       pendingTableRow = undefined;
     }
     const listItem = line.match(/^\s*-\s+(.+)$/);
@@ -90,7 +90,7 @@ export function markdownToHtml(markdown: string): string {
         html.push('<ul>');
         inList = true;
       }
-      html.push(`<li>${inlineMarkdown(listItem[1])}</li>`);
+      html.push('<li>' + inlineMarkdown(listItem[1]) + '</li>');
       continue;
     }
     if (!line.trim()) {
@@ -100,9 +100,9 @@ export function markdownToHtml(markdown: string): string {
     }
     closeList();
     closeTable();
-    html.push(`<p>${inlineMarkdown(line)}</p>`);
+    html.push('<p>' + inlineMarkdown(line) + '</p>');
   }
-  if (pendingTableRow) html.push(`<p>${inlineMarkdown(pendingTableRow.join(' | '))}</p>`);
+  if (pendingTableRow) html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
   closeList();
   closeTable();
   if (inCodeBlock) html.push('</code></pre>');
@@ -110,7 +110,7 @@ export function markdownToHtml(markdown: string): string {
 }
 
 function renderTableRow(cells: string[]): string {
-  return `<tr>${cells.map((cell) => `<td>${inlineMarkdown(cell.trim())}</td>`).join('')}</tr>`;
+  return '<tr>' + cells.map((cell) => '<td>' + inlineMarkdown(cell.trim()) + '</td>').join('') + '</tr>';
 }
 
 function isMarkdownTableRow(line: string): boolean {
@@ -141,7 +141,7 @@ function inlineMarkdown(value: string): string {
 function renderMarkdownLink(label: string, href: string): string {
   const safeHref = toSafeMarkdownHref(href);
   if (!safeHref) return label;
-  return `<a href="${safeHref}" rel="noopener noreferrer">${label}</a>`;
+  return '<a href="' + safeHref + '" rel="noopener noreferrer">' + label + '</a>';
 }
 
 function toSafeMarkdownHref(href: string): string | undefined {

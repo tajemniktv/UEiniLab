@@ -338,15 +338,26 @@ window.addEventListener('message', (event) => {
       ? this.state.selectedScopeKey
       : 'active';
     const trustText = trusted ? 'Trusted workspace' : 'Restricted Mode - read-only';
-    return `<section class="scopebar" aria-label="Workbench scope">
-<label><span class="eyebrow">Scope</span><select data-scope-select>${options
+    const optionHtml = options
       .map(
         (option) =>
-          `<option value="${escapeHtml(option.key)}"${option.key === selected ? ' selected' : ''}>${escapeHtml(option.label)}</option>`
+          '<option value="' +
+          escapeHtml(option.key) +
+          '"' +
+          (option.key === selected ? ' selected' : '') +
+          '>' +
+          escapeHtml(option.label) +
+          '</option>'
       )
-      .join('')}</select></label>
-<div class="trust ${trusted ? '' : 'restricted'}">${escapeHtml(trustText)} - ${escapeHtml(this.scopeLabel(scope))}</div>
-</section>`;
+      .join('');
+    return [
+      '<section class="scopebar" aria-label="Workbench scope">',
+      '<label><span class="eyebrow">Scope</span><select data-scope-select>',
+      optionHtml,
+      '</select></label>',
+      '<div class="trust ' + (trusted ? '' : 'restricted') + '">' + escapeHtml(trustText) + ' - ' + escapeHtml(this.scopeLabel(scope)) + '</div>',
+      '</section>'
+    ].join('');
   }
 
   private renderStats(baseSchema: string, activeScope: string, cvarCount: number): string {
@@ -396,13 +407,32 @@ ${this.renderCvars(cvarResults.slice(0, 12), true)}`;
     const versionButtons = bundled
       .map((schema) => {
         const active = schema.engineVersion === activeEngineVersion;
-        return `<button class="button ${active ? 'primary' : ''}" data-engine-version="${escapeHtml(schema.engineVersion)}" type="button"${trustAttrs}>UE ${escapeHtml(schema.engineVersion)}${active ? ' - active' : ''}</button>`;
+        return (
+          '<button class="button ' +
+          (active ? 'primary' : '') +
+          '" data-engine-version="' +
+          escapeHtml(schema.engineVersion) +
+          '" type="button"' +
+          trustAttrs +
+          '>UE ' +
+          escapeHtml(schema.engineVersion) +
+          (active ? ' - active' : '') +
+          '</button>'
+        );
       })
       .join('');
     const rows = packs
       .map(
         (pack) =>
-          `<tr><td>${escapeHtml(pack.role)}</td><td>${escapeHtml(pack.pack.displayName)}</td><td>${Object.keys(pack.pack.cvars).length}</td><td><code>${escapeHtml(pack.path)}</code></td></tr>`
+          '<tr><td>' +
+          escapeHtml(pack.role) +
+          '</td><td>' +
+          escapeHtml(pack.pack.displayName) +
+          '</td><td>' +
+          Object.keys(pack.pack.cvars).length +
+          '</td><td><code>' +
+          escapeHtml(pack.path) +
+          '</code></td></tr>'
       )
       .join('');
     return `<section class="section">
@@ -441,15 +471,24 @@ ${packs.length ? `<table><thead><tr><th>Role</th><th>Name</th><th>CVars</th><th>
   private renderActions(): string {
     const result = this.state.result?.kind === 'error' ? this.renderResult('error') : '';
     const trustAttrs = vscode.workspace.isTrusted ? '' : ' disabled aria-disabled="true" title="Trust this workspace to write schema files or settings"';
-    return `${result}<section class="section"><h2>Commands</h2><div class="actions">
-<button class="button" data-run-command="iniTweakLab.validateCurrentFile" type="button">Validate current file</button>
-<button class="button" data-run-command="iniTweakLab.importCvarDump" type="button"${trustAttrs}>Import CVar dump</button>
-<button class="button" data-run-command="iniTweakLab.importSchemaFile" type="button"${trustAttrs}>Import schema file</button>
-<button class="button" data-run-command="iniTweakLab.createWorkspaceSchema" type="button"${trustAttrs}>Create workspace schema</button>
-<button class="button" data-run-command="iniTweakLab.generateUnrealRendererBlock" type="button">Generate renderer block</button>
-<button class="button" data-run-command="iniTweakLab.sortCurrentSection" type="button">Sort current section</button>
-<button class="button" data-run-command="iniTweakLab.commentOutSelectedTweaks" type="button">Comment selected tweaks</button>
-</div></section>`;
+    return (
+      result +
+      '<section class="section"><h2>Commands</h2><div class="actions">' +
+      '<button class="button" data-run-command="iniTweakLab.validateCurrentFile" type="button">Validate current file</button>' +
+      '<button class="button" data-run-command="iniTweakLab.importCvarDump" type="button"' +
+      trustAttrs +
+      '>Import CVar dump</button>' +
+      '<button class="button" data-run-command="iniTweakLab.importSchemaFile" type="button"' +
+      trustAttrs +
+      '>Import schema file</button>' +
+      '<button class="button" data-run-command="iniTweakLab.createWorkspaceSchema" type="button"' +
+      trustAttrs +
+      '>Create workspace schema</button>' +
+      '<button class="button" data-run-command="iniTweakLab.generateUnrealRendererBlock" type="button">Generate renderer block</button>' +
+      '<button class="button" data-run-command="iniTweakLab.sortCurrentSection" type="button">Sort current section</button>' +
+      '<button class="button" data-run-command="iniTweakLab.commentOutSelectedTweaks" type="button">Comment selected tweaks</button>' +
+      '</div></section>'
+    );
   }
 
   private selectedScopeUri(): vscode.Uri | undefined {
