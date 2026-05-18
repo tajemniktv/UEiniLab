@@ -8,7 +8,7 @@ import { rangeFromOffsets } from './diagnostics';
 export function registerHoverProvider(context: vscode.ExtensionContext, storage: SchemaStorage): void {
   context.subscriptions.push(
     vscode.languages.registerHoverProvider('ini-tweak', {
-      provideHover(document, position) {
+      async provideHover(document, position) {
         const offset = document.offsetAt(position);
         const config = getConfig(document.uri);
         const parsed = parseIni(document.getText(), {
@@ -16,7 +16,7 @@ export function registerHoverProvider(context: vscode.ExtensionContext, storage:
         });
         const node = parsed.keyValues.find((candidate) => offset >= candidate.keyRange.start && offset <= candidate.keyRange.end);
         if (!node) return undefined;
-        const registry = storage.registryFor(document.uri);
+        const registry = await storage.ensureLoadedFor(document.uri);
         return new vscode.Hover(
           new vscode.MarkdownString(
             buildHoverMarkdown(node, registry, {

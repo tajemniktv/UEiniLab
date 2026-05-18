@@ -10,7 +10,7 @@ This repository is a VS Code extension named **Taj's UE ini Lab**. It provides s
 - tolerant Unreal-aware INI parser
 - JSONC CVar schema packs
 - layered schema registry: workspace/user > game dump > engine base > generic/example
-- hover, completion, diagnostics, inlay hints, code actions, reports, and schema UI
+- hover, completion, diagnostics, inlay hints, code actions, effective-value reports, schema diffing, and a unified Workbench UI
 
 Use the VS Code Extension API directly. Do not introduce an LSP unless the change explicitly needs it and the core modules are kept portable.
 
@@ -22,6 +22,13 @@ Run these before claiming work is complete:
 npm run compile
 npm test -- --run
 npm run lint
+```
+
+For changes that touch activation, extension contributions, webviews, packaging, or VS Code provider behavior, also run:
+
+```bash
+npm run test:integration
+npm run package:verify
 ```
 
 Useful development commands:
@@ -40,12 +47,12 @@ Launch/debug through VS Code with `.vscode/launch.json` using **Run Extension**.
 - `src/core/`: pure engine logic. Keep this independent from VS Code APIs where possible.
   - `iniParser.ts`, `iniAst.ts`: tolerant parser and AST.
   - `schemaTypes.ts`, `schemaLoader.ts`, `schemaMerge.ts`, `schemaRegistry.ts`: schema validation/loading/layering.
-  - `hoverText.ts`, `completionEngine.ts`, `completionContext.ts`, `diagnosticEngine.ts`, `reportBuilder.ts`: testable feature logic.
+  - `hoverText.ts`, `completionEngine.ts`, `completionContext.ts`, `diagnosticEngine.ts`, `effectiveIniAnalysis.ts`, `schemaDiff.ts`, `reportBuilder.ts`: testable feature logic.
 - `src/features/`: VS Code providers that adapt core logic.
 - `src/commands/`: command handlers.
 - `src/importers/`: dump and documentation import parsers.
 - `src/storage/`: workspace config, schema storage, bundled schema discovery.
-- `src/webview/`: schema stack panel and activity bar Workbench.
+- `src/webview/`: activity bar Workbench, message validation, and webview rendering helpers.
 - `syntaxes/`, `snippets/`, `language-configuration.json`: language assets.
 - `schemas/`: bundled schema files and schema metadata.
 - `test/`: Vitest tests for pure logic and manifest contracts.
@@ -58,9 +65,12 @@ Launch/debug through VS Code with `.vscode/launch.json` using **Run Extension**.
   - `tsconfig.compilerOptions.outDir`: `dist`
 - `npm run compile` cleans `dist` before compiling. Do not depend on stale emitted files.
 - Activity bar webview views need activation. Keep `onView:iniTweakLab.panel` in `activationEvents`.
+- Do not reintroduce broad `onStartupFinished` activation unless there is a proven startup requirement. Prefer contextual activation through `onView:iniTweakLab.panel`, `onLanguage:ini-tweak`, and contributed commands.
 - Register `IniTweakLabViewProvider` early in `activate()` before expensive schema loading.
 - Bundled base schema paths like `schemas/ue5.7-base.cvars.jsonc` must resolve relative to the extension install path, not the user workspace.
 - Workspace/game schema paths like `.ini-lab/schemas/foo.cvars.jsonc` should resolve relative to the current workspace.
+- `SchemaStorage.registryFor(scope)` is synchronous and may expose an unloaded registry. Providers and commands that need current schema data should call `await storage.ensureLoadedFor(scope)` before lookup/search/report work.
+- In multi-root workspaces, route schema operations through the document/workspace URI scope. Do not fall back to one global registry.
 
 ## Schema Layering Rules
 
@@ -75,6 +85,15 @@ The intended priority order is:
 Higher-priority entries should override only the fields they provide. Lower-priority schemas should still fill missing fields such as `defaultValue`, `knownValues`, `iniSections`, notes, and docs help.
 
 Do not flatten provenance away. Hovers and reports rely on `ResolvedCvarEntry.sources`.
+
+## Multi-root and Standalone Files
+
+The schema registry is scoped. Workspace folders, active editor scope, and standalone files can have different effective schema stacks.
+
+- Language providers should use the document URI as their scope.
+- Workbench actions should use the selected Workbench scope, not whatever editor happened to be active after the webview gained focus.
+- Standalone `Engine.ini`/`.engineini` files opened outside a workspace should still load the fallback bundled base schema before diagnostics, hovers, completions, or reports use the registry.
+- When changing folder lifecycle or schema reload behavior, cover removed workspace folders, configuration changes, and out-of-workspace documents where feasible.
 
 ## Bundled Base Schemas
 
@@ -155,15 +174,38 @@ Unknown CVar diagnostics should be limited to CVar-looking keys.
 
 ## UI
 
-The activity bar view id is `iniTweakLab.panel`. It should show:
+Follow VS Code UX guidance for extensions: activate contextually, use theme tokens, keep custom webviews focused on extension-specific workflows, preserve keyboard/ARIA affordances, and keep Workspace Trust state visible when actions are restricted.
+
+The activity bar view id is `iniTweakLab.panel`. It is the unified **INI Tweak Lab Workbench** and should keep these tabs useful:
+
+- Overview
+- CVars
+- Schema Stack
+- Report
+- Diff
+- Explain
+- Actions
+
+The Workbench should show:
 
 - active base schema
+- selected scope/folder/document
 - active CVar count
 - bundled UE version buttons
 - active schema stack
-- buttons for all extension commands
+- report/diff/explain results
+- command shortcuts
+- Trusted workspace vs Restricted Mode state
 
-The standalone schema stack panel is opened by **INI Tweak Lab: Open Schema Stack** and should remain useful for inspecting schema paths, priority, and CVar counts.
+**INI Tweak Lab: Open Schema Stack** should focus the Workbench Schema Stack tab. Avoid reintroducing separate webview panels for Workbench-owned views unless there is a clear UX reason.
+
+Webview requirements:
+
+- Keep the CSP nonce-based and keep `localResourceRoots: []` unless local assets are intentionally needed.
+- Validate all posted messages through `workbenchMessages.ts` and command allowlists.
+- Do not assign dynamic user/schema content through `innerHTML`; use escaped server-rendered HTML or DOM APIs with `textContent`.
+- Restrict rendered markdown links to safe external URLs and include `rel="noopener noreferrer"`.
+- Trust-required actions should stay runtime-gated in command handlers even if the Workbench also disables or annotates them.
 
 ## Language Association
 
@@ -203,10 +245,16 @@ When changing behavior, add or update tests in `test/`:
 - manifest/view/activation contracts: `packageManifest.test.ts`
 - bundled schema discovery: `bundledSchemas.test.ts`
 - completion context/ranges: `completionContext.test.ts`
+- effective INI analysis/reporting: `effectiveIniAnalysis.test.ts`, `reportBuilder.test.ts`
+- schema diff behavior: `schemaDiff.test.ts`
+- Workbench message validation/UX source contracts: `workbenchMessages.test.ts`, `workbenchUxSource.test.ts`, `webviewSecurity.test.ts`
+- multi-root/scoped storage behavior: `multiRootBehavior.test.ts`, `multiRootSourceSafety.test.ts`
+
+Source-string tests are guardrails, not substitutes for behavior tests. Prefer real behavior tests when a contract can be exercised without VS Code internals.
 
 ## Current Known Limitations
 
 - Epic base schemas come from public docs and do not cover all runtime/game/plugin CVars.
 - No LSP yet.
-- Webview UI is intentionally lightweight.
+- Workbench UI is intentionally lightweight; deeper preset, conflict, and schema-authoring workflows are still future work.
 - Raw DumpConsoleCommands parsing remains best effort.

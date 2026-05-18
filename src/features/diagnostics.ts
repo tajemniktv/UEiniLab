@@ -31,14 +31,15 @@ export class IniDiagnostics implements vscode.Disposable {
     this.clearPendingUpdate(document.uri);
     const timer = setTimeout(() => {
       this.pendingUpdates.delete(document.uri.toString());
-      this.updateNow(document);
+      void this.updateNow(document);
     }, IniDiagnostics.debounceMs);
     this.pendingUpdates.set(document.uri.toString(), timer);
   }
 
-  updateNow(document: vscode.TextDocument): void {
+  async updateNow(document: vscode.TextDocument): Promise<void> {
     this.clearPendingUpdate(document.uri);
     if (document.languageId !== 'ini-tweak') return;
+    if (!isDocumentStillOpen(document)) return;
     const config = getConfig(document.uri);
     if (!config.enableDiagnostics) {
       this.collection.delete(document.uri);
@@ -47,7 +48,12 @@ export class IniDiagnostics implements vscode.Disposable {
     const parsed = parseIni(document.getText(), {
       enableInlineCommentParsing: config.enableInlineCommentParsing
     });
-    const diagnostics = analyzeIniDocument(parsed, this.storage.registryFor(document.uri), config).map((diagnostic) => {
+    const registry = await this.storage.ensureLoadedFor(document.uri);
+    if (!isDocumentStillOpen(document)) {
+      this.collection.delete(document.uri);
+      return;
+    }
+    const diagnostics = analyzeIniDocument(parsed, registry, config).map((diagnostic) => {
       const vscodeDiagnostic = new vscode.Diagnostic(
         rangeFromOffsets(document, diagnostic.startOffset, diagnostic.endOffset),
         diagnostic.message,
@@ -74,6 +80,10 @@ export class IniDiagnostics implements vscode.Disposable {
     clearTimeout(timer);
     this.pendingUpdates.delete(key);
   }
+}
+
+function isDocumentStillOpen(document: vscode.TextDocument): boolean {
+  return vscode.workspace.textDocuments.some((openDocument) => openDocument.uri.toString() === document.uri.toString());
 }
 
 export function rangeFromOffsets(document: vscode.TextDocument, start: number, end: number): vscode.Range {

@@ -14,8 +14,9 @@ Taj's UE ini Lab is a VS Code extension for working on Unreal Engine and game `.
 - Diagnostics for malformed lines, duplicates, conflicting duplicates, unknown CVar-looking keys, typo suggestions, type mismatches, invalid enum values, suspicious sections, and engine-known/game-missing entries.
 - Inlay hints for type/default/dump values.
 - Quick fixes for typo replacement, boolean normalization, inserting default/current values, commenting tweaks, and generating schema-help comments.
-- Dedicated **INI Tweak Lab** activity bar Workbench showing the active base schema, schema stack, CVar count, bundled UE version buttons, and extension command shortcuts.
-- Commands for importing dumps/schema files, selecting bundled UE base schemas, validating, reports, schema stack viewing, workspace schema creation, renderer block generation, section sorting, commenting selections, explaining settings, and searching active CVars.
+- Dedicated **INI Tweak Lab** activity bar Workbench with Overview, CVars, Schema Stack, Report, Diff, Explain, and Actions tabs. It shows the active base schema, selected scope, CVar count, bundled UE version buttons, schema stack, report/diff output, and command shortcuts.
+- Multi-root-aware schema storage with explicit Workbench scope selection for the active editor, workspace folders, or standalone files.
+- Commands for importing dumps/schema files, selecting bundled UE base schemas, validating, reports, schema stack viewing, schema diffing, workspace schema creation, renderer block generation, section sorting, commenting selections, explaining settings, and searching active CVars.
 
 ## Importing CVar Dumps
 
@@ -46,7 +47,7 @@ Set `iniTweakLab.schemaStack` in workspace settings. Higher priority files shoul
 
 Sparse high-priority entries override only the fields they provide. Lower-priority schemas can still supply help text, default values, known values, notes, and suggested sections.
 
-Bundled base schemas can be selected from **INI Tweak Lab: Select Unreal Engine Version**, **INI Tweak Lab: Open Schema Stack**, or the **INI Tweak Lab** activity bar Workbench. Selecting a base schema updates the workspace schema stack while preserving higher-priority game dump and workspace override schemas above it.
+Bundled base schemas can be selected from **INI Tweak Lab: Select Unreal Engine Version**, **INI Tweak Lab: Open Schema Stack**, or the **INI Tweak Lab** activity bar Workbench. Selecting a base schema updates the selected workspace/schema scope while preserving higher-priority game dump and workspace override schemas above it.
 
 Current bundled base schemas are generated from Epic Developer Community HTML exports:
 
@@ -131,6 +132,7 @@ Completion behavior is intentionally handled by the extension, not left to VS Co
 - **INI Tweak Lab: Generate Tweak Report**
 - **INI Tweak Lab: Explain Selected Setting**
 - **INI Tweak Lab: Compare Current INI Against Active Schema**
+- **INI Tweak Lab: Diff Schema Packs**
 - **INI Tweak Lab: Open Schema Stack**
 - **INI Tweak Lab: Select Unreal Engine Version**
 - **INI Tweak Lab: Create Workspace Schema**
@@ -199,15 +201,17 @@ Token matching deliberately avoids short ambiguous terms, so partial input such 
 ## Known Limitations
 
 - Raw `DumpConsoleCommands` and arbitrary game dump parsing is best-effort, not exact.
-- The CVar browser is currently command/Quick Pick oriented; the Workbench and schema stack webviews are intentionally lightweight.
+- The Workbench CVar browser is intentionally lightweight. It supports scoped schema search and insertion, but deeper conflict visualization and preset workflows are still future work.
 - Diagnostics are conservative because Unreal config files can rely on project/game-specific behavior.
 - There is no LSP yet. The core modules are separated so they can move to an LSP later.
 - Epic base schemas are generated from public documentation exports. They are useful as base documentation, but runtime/game/plugin CVars still require game dumps or workspace schemas.
 
 ## Roadmap
 
-- Rich CVar browser webview with filters, copy actions, and direct insertion.
+- Preset workflows with preview diffs and safe application to INI files.
+- Effective INI visual view with filters for overridden duplicates, default/current matches, array mutations, and unknown CVar-like keys.
 - More dump format adapters for specific Unreal tools and game builds.
 - Schema conflict viewer and validation diagnostics for schema files.
+- Export report as Markdown.
 - Optional LSP backend for very large workspaces.
 - More code actions for duplicate handling and section insertion.

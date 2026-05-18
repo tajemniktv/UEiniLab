@@ -22,7 +22,8 @@ export async function generateReport(storage: SchemaStorage, workbench: Workbenc
   const parsed = parseIni(editor.document.getText(), {
     enableInlineCommentParsing: config.enableInlineCommentParsing
   });
-  const report = buildTweakReport(parsed, storage.registryFor(scope), config);
+  const registry = await storage.ensureLoadedFor(scope);
+  const report = buildTweakReport(parsed, registry, config);
   workbench.setWorkbenchResult({ kind: 'report', title: 'Current INI report', markdown: report });
   await workbench.focusWorkbench('report');
 }

@@ -79,7 +79,7 @@ describe('VS Code feature adapters performance safety', () => {
     expect(source).toContain("workbench.focusWorkbench('schemaStack')");
     expect(source).toContain("workbench.focusWorkbench('cvars')");
     expect(source).toContain('generateReport(storage, workbench)');
-    expect(source).toContain('diffSchemaPacks(storage, workbench)');
+    expect(source).toContain('diffSchemaPacks(storage, workbench, scope)');
     expect(source).toContain('explainSelectedSetting(storage, workbench)');
   });
 
@@ -87,7 +87,7 @@ describe('VS Code feature adapters performance safety', () => {
     const source = await readFile(resolve(process.cwd(), 'src/commands/index.ts'), 'utf8');
 
     expect(source).toContain("'iniTweakLab.diffSchemaPacks'");
-    expect(source).toContain('diffSchemaPacks(storage, workbench)');
+    expect(source).toContain('diffSchemaPacks(storage, workbench, scope)');
     expect(source).not.toContain("requireWorkspaceTrust('diff schema packs'");
   });
 

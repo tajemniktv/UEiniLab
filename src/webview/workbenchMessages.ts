@@ -8,6 +8,7 @@ export type WorkbenchResult = {
 
 export type WorkbenchMessage =
   | { command: 'setView'; view: WorkbenchView }
+  | { command: 'selectScope'; scopeKey: string }
   | { command: 'selectEngineVersion'; engineVersion?: string }
   | { command: 'searchCvars'; query?: string }
   | { command: 'insertCvar'; name: string }
@@ -38,6 +39,7 @@ export const WORKBENCH_RUN_COMMANDS: ReadonlySet<string> = new Set([
 
 const MAX_WORKBENCH_QUERY_LENGTH = 1000;
 const MAX_WORKBENCH_CVAR_NAME_LENGTH = 500;
+const SCOPE_KEY_PATTERN = /^(active|workspace:\d+|document)$/;
 const CVAR_NAME_PATTERN = /^[A-Za-z_][\w.:-]*$/;
 
 export function isWorkbenchView(value: unknown): value is WorkbenchView {
@@ -52,12 +54,15 @@ export function isSupportedWorkbenchMessage(message: unknown): message is Workbe
     extensionCommand?: unknown;
     name?: unknown;
     query?: unknown;
+    scopeKey?: unknown;
     view?: unknown;
   };
   if (typeof candidate.command !== 'string') return false;
   switch (candidate.command) {
     case 'setView':
       return isWorkbenchView(candidate.view);
+    case 'selectScope':
+      return typeof candidate.scopeKey === 'string' && SCOPE_KEY_PATTERN.test(candidate.scopeKey);
     case 'selectEngineVersion':
       return candidate.engineVersion === undefined || typeof candidate.engineVersion === 'string';
     case 'searchCvars':

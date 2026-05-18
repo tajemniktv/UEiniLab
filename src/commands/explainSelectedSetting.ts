@@ -32,7 +32,8 @@ export async function explainSelectedSetting(storage: SchemaStorage, workbench: 
     await workbench.focusWorkbench('actions');
     return;
   }
-  const content = buildHoverMarkdown(node, storage.registryFor(activeScopeUri() ?? editor.document.uri), {
+  const registry = await storage.ensureLoadedFor(activeScopeUri() ?? editor.document.uri);
+  const content = buildHoverMarkdown(node, registry, {
     showSourceProvenance: config.showHoverSourceProvenance
   });
   workbench.setWorkbenchResult({ kind: 'explain', title: node.key, markdown: content });

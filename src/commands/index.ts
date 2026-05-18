@@ -31,7 +31,7 @@ export function registerCommands(
     vscode.commands.registerCommand('iniTweakLab.generateTweakReport', () => generateReport(storage, workbench)),
     vscode.commands.registerCommand('iniTweakLab.explainSelectedSetting', () => explainSelectedSetting(storage, workbench)),
     vscode.commands.registerCommand('iniTweakLab.compareCurrentIniAgainstActiveSchema', () => generateReport(storage, workbench)),
-    vscode.commands.registerCommand('iniTweakLab.diffSchemaPacks', () => diffSchemaPacks(storage, workbench)),
+    vscode.commands.registerCommand('iniTweakLab.diffSchemaPacks', (scope?: vscode.Uri) => diffSchemaPacks(storage, workbench, scope)),
     vscode.commands.registerCommand('iniTweakLab.openSchemaStack', () => workbench.focusWorkbench('schemaStack')),
     vscode.commands.registerCommand('iniTweakLab.selectEngineVersion', (engineVersion?: string) =>
       requireWorkspaceTrust('update the active schema stack', () => selectEngineVersion(storage, engineVersion))

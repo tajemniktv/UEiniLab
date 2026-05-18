@@ -5,11 +5,14 @@ import type { SchemaStorage } from '../storage/schemaStorage';
 import type { WorkbenchController } from '../webview/uiViewProvider';
 import { activeScopeUri, runStorageCommandWithErrorHandling } from './commandUtils';
 
-export async function diffSchemaPacks(storage: SchemaStorage, workbench: WorkbenchController): Promise<void> {
+export async function diffSchemaPacks(
+  storage: SchemaStorage,
+  workbench: WorkbenchController,
+  explicitScope?: vscode.Uri
+): Promise<void> {
   await runStorageCommandWithErrorHandling(storage, 'Diff Schema Packs', async () => {
-    const scope = activeScopeUri();
-    const packs = storage
-      .registryFor(scope)
+    const scope = explicitScope ?? activeScopeUri();
+    const packs = (await storage.ensureLoadedFor(scope))
       .getPacks()
       .sort((a, b) => b.priority - a.priority);
     if (packs.length < 2) {

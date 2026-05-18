@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 describe('extension package manifest', () => {
   it('keeps package main aligned with the TypeScript output layout', async () => {
     const packageJson = JSON.parse(await readFile(resolve(process.cwd(), 'package.json'), 'utf8')) as {
+      version: string;
       main: string;
       contributes: { languages: Array<{ id: string; extensions?: string[]; filenames?: string[] }> };
     };
@@ -15,6 +16,7 @@ describe('extension package manifest', () => {
       compilerOptions: { rootDir: string; outDir: string };
     };
 
+    expect(packageJson.version).toBe('1.2.5');
     expect(packageJson.main).toBe('./dist/extension.js');
     expect(tsconfig.compilerOptions.rootDir).toBe('src');
     expect(tsconfig.compilerOptions.outDir).toBe('dist');
@@ -70,7 +72,8 @@ describe('extension package manifest', () => {
       type: 'webview'
     });
     expect(packageJson.activationEvents).toContain('onView:iniTweakLab.panel');
-    expect(packageJson.activationEvents).toContain('onStartupFinished');
+    expect(packageJson.activationEvents).toContain('onLanguage:ini-tweak');
+    expect(packageJson.activationEvents).not.toContain('onStartupFinished');
   });
 
   it('wires a small VS Code extension-host integration test suite', async () => {

@@ -2,7 +2,7 @@
   "name": "tajs-ue-ini-lab",
   "displayName": "Taj's UE ini Lab",
   "description": "Schema-backed Unreal Engine and game INI editing, validation, documentation, comparison, and CVar research.",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "publisher": "TajemnikTV",
   "repository": {
     "url": "https://github.com/tajemniktv/UEiniLab",
@@ -28,7 +28,21 @@
   },
   "activationEvents": [
     "onView:iniTweakLab.panel",
-    "onStartupFinished"
+    "onLanguage:ini-tweak",
+    "onCommand:iniTweakLab.importCvarDump",
+    "onCommand:iniTweakLab.importSchemaFile",
+    "onCommand:iniTweakLab.validateCurrentFile",
+    "onCommand:iniTweakLab.generateTweakReport",
+    "onCommand:iniTweakLab.explainSelectedSetting",
+    "onCommand:iniTweakLab.compareCurrentIniAgainstActiveSchema",
+    "onCommand:iniTweakLab.diffSchemaPacks",
+    "onCommand:iniTweakLab.openSchemaStack",
+    "onCommand:iniTweakLab.selectEngineVersion",
+    "onCommand:iniTweakLab.createWorkspaceSchema",
+    "onCommand:iniTweakLab.generateUnrealRendererBlock",
+    "onCommand:iniTweakLab.sortCurrentSection",
+    "onCommand:iniTweakLab.commentOutSelectedTweaks",
+    "onCommand:iniTweakLab.searchActiveCVars"
   ],
   "main": "./dist/extension.js",
   "contributes": {

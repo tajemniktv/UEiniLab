@@ -6,13 +6,13 @@ import { getConfig } from '../storage/workspaceConfig';
 export function registerInlayHintsProvider(context: vscode.ExtensionContext, storage: SchemaStorage): void {
   context.subscriptions.push(
     vscode.languages.registerInlayHintsProvider('ini-tweak', {
-      provideInlayHints(document) {
+      async provideInlayHints(document) {
         const config = getConfig(document.uri);
         if (!config.showDumpValuesAsInlayHints) return [];
         const parsed = parseIni(document.getText(), {
           enableInlineCommentParsing: config.enableInlineCommentParsing
         });
-        const registry = storage.registryFor(document.uri);
+        const registry = await storage.ensureLoadedFor(document.uri);
         const hints: vscode.InlayHint[] = [];
         for (const node of parsed.keyValues) {
           const entry = registry.lookup(node.key)?.entry;

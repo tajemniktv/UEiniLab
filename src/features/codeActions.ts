@@ -8,12 +8,12 @@ export function registerCodeActionsProvider(context: vscode.ExtensionContext, st
     vscode.languages.registerCodeActionsProvider(
       'ini-tweak',
       {
-        provideCodeActions(document, range, codeActionContext) {
+        async provideCodeActions(document, range, codeActionContext) {
           const actions: vscode.CodeAction[] = [];
           const parsed = parseIni(document.getText());
           const offset = document.offsetAt(range.start);
           const node = parsed.keyValues.find((candidate) => offset >= candidate.startOffset && offset <= candidate.endOffset);
-          const registry = storage.registryFor(document.uri);
+          const registry = await storage.ensureLoadedFor(document.uri);
 
           for (const diagnostic of codeActionContext.diagnostics) {
             if (diagnostic.code === 'unknown-cvar' && node) {
