@@ -70,7 +70,8 @@ describe('extension package manifest', () => {
       type: 'webview'
     });
     expect(packageJson.activationEvents).toContain('onView:iniTweakLab.panel');
-    expect(packageJson.activationEvents).toContain('onStartupFinished');
+    expect(packageJson.activationEvents).toContain('onLanguage:ini-tweak');
+    expect(packageJson.activationEvents).not.toContain('onStartupFinished');
   });
 
   it('wires a small VS Code extension-host integration test suite', async () => {

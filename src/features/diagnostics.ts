@@ -31,12 +31,12 @@ export class IniDiagnostics implements vscode.Disposable {
     this.clearPendingUpdate(document.uri);
     const timer = setTimeout(() => {
       this.pendingUpdates.delete(document.uri.toString());
-      this.updateNow(document);
+      void this.updateNow(document);
     }, IniDiagnostics.debounceMs);
     this.pendingUpdates.set(document.uri.toString(), timer);
   }
 
-  updateNow(document: vscode.TextDocument): void {
+  async updateNow(document: vscode.TextDocument): Promise<void> {
     this.clearPendingUpdate(document.uri);
     if (document.languageId !== 'ini-tweak') return;
     const config = getConfig(document.uri);
@@ -47,7 +47,8 @@ export class IniDiagnostics implements vscode.Disposable {
     const parsed = parseIni(document.getText(), {
       enableInlineCommentParsing: config.enableInlineCommentParsing
     });
-    const diagnostics = analyzeIniDocument(parsed, this.storage.registryFor(document.uri), config).map((diagnostic) => {
+    const registry = await this.storage.ensureLoadedFor(document.uri);
+    const diagnostics = analyzeIniDocument(parsed, registry, config).map((diagnostic) => {
       const vscodeDiagnostic = new vscode.Diagnostic(
         rangeFromOffsets(document, diagnostic.startOffset, diagnostic.endOffset),
         diagnostic.message,

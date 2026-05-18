@@ -71,7 +71,8 @@ export function buildTweakReport(
   if (effective.entries.size === 0) {
     lines.push('None.');
   } else {
-    for (const entry of [...effective.entries.values()].slice(0, 200)) {
+    const effectiveEntries = [...effective.entries.values()];
+    for (const entry of effectiveEntries.slice(0, 200)) {
       const value =
         entry.finalArrayValue !== undefined
           ? `[${entry.finalArrayValue.map((item) => `\`${item}\``).join(', ')}]`
@@ -85,6 +86,10 @@ export function buildTweakReport(
         .join('; ');
       const scopedKey = entry.section ? `${entry.section}/${entry.key}` : entry.key;
       lines.push(`- \`${scopedKey}\` => ${value}${notes ? ` (${notes})` : ''}`);
+    }
+    const hidden = effectiveEntries.length - 200;
+    if (hidden > 0) {
+      lines.push(`...and ${hidden} more effective setting${hidden === 1 ? '' : 's'} not shown.`);
     }
   }
 

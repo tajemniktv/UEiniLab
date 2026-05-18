@@ -50,4 +50,19 @@ describe('buildTweakReport', () => {
     expect(report).toContain('`A/r.Shared` => `1`');
     expect(report).toContain('`B/r.Shared` => `2`');
   });
+
+  it('states when effective values are capped', () => {
+    const registry = new SchemaRegistry();
+    registry.setPacks([]);
+
+    const body = Array.from({ length: 201 }, (_, index) => `r.Test${index}=1`).join('\n');
+    const report = buildTweakReport(parseIni(`[SystemSettings]\n${body}`), registry, {
+      warnDuplicateKeys: true,
+      warnKnownInEngineButMissingFromGameDump: true,
+      warnTypeMismatches: true,
+      warnUnknownCvars: true
+    });
+
+    expect(report).toContain('...and 1 more effective setting not shown.');
+  });
 });

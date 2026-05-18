@@ -6,6 +6,7 @@ import type { LoadedSchemaPack } from '../core/schemaTypes';
 import { isBundledBaseSchemaPath } from '../storage/bundledSchemas';
 import type { SchemaStorage } from '../storage/schemaStorage';
 import { getSchemaStack, updateSchemaStack } from '../storage/workspaceConfig';
+import { escapeHtml, markdownToHtml } from './markdown';
 import {
   isSupportedWorkbenchMessage,
   WORKBENCH_RUN_COMMANDS,
@@ -23,6 +24,7 @@ export interface WorkbenchController {
 interface WorkbenchState {
   activeView: WorkbenchView;
   cvarQuery: string;
+  selectedScopeKey: string;
   result?: WorkbenchResult;
 }
 
@@ -39,7 +41,8 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
 
   private readonly state: WorkbenchState = {
     activeView: 'overview',
-    cvarQuery: ''
+    cvarQuery: '',
+    selectedScopeKey: 'active'
   };
   private webviewView?: vscode.WebviewView;
 
@@ -67,6 +70,7 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
     refresh();
     disposables.push(this.storage.onDidChange(refresh));
     disposables.push(vscode.window.onDidChangeActiveTextEditor(refresh));
+    disposables.push(vscode.workspace.onDidGrantWorkspaceTrust(refresh));
     disposables.push(
       webviewView.onDidDispose(() => {
         this.webviewView = undefined;
@@ -95,9 +99,9 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
     this.webviewView.webview.html = this.render();
   }
 
-  private postCvarResults(): void {
+  private async postCvarResults(): Promise<void> {
     if (!this.webviewView) return;
-    const cvarResults = this.storage.registryFor(activeScopeUri()).search(this.state.cvarQuery, 100);
+    const cvarResults = (await this.storage.ensureLoadedFor(this.selectedScopeUri())).search(this.state.cvarQuery, 100);
     void this.webviewView.webview.postMessage({
       command: 'replaceCvarResults',
       results: cvarResults.map(toWorkbenchCvarResult)
@@ -110,13 +114,18 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
         this.state.activeView = message.view;
         this.refreshWorkbench();
         return;
+      case 'selectScope':
+        this.state.selectedScopeKey = message.scopeKey;
+        await this.storage.ensureLoadedFor(this.selectedScopeUri());
+        this.refreshWorkbench();
+        return;
       case 'selectEngineVersion':
         await this.selectEngineVersion(message.engineVersion);
         return;
       case 'searchCvars':
         this.state.cvarQuery = (message.query ?? '').slice(0, MAX_CVAR_SEARCH_QUERY_LENGTH);
         this.state.activeView = 'cvars';
-        this.postCvarResults();
+        await this.postCvarResults();
         return;
       case 'insertCvar':
         await this.insertCvar(message.name);
@@ -125,7 +134,7 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
         await vscode.commands.executeCommand('iniTweakLab.generateTweakReport');
         return;
       case 'showDiff':
-        await vscode.commands.executeCommand('iniTweakLab.diffSchemaPacks');
+        await vscode.commands.executeCommand('iniTweakLab.diffSchemaPacks', this.selectedScopeUri());
         return;
       case 'explainSelection':
         await vscode.commands.executeCommand('iniTweakLab.explainSelectedSetting');
@@ -150,7 +159,7 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
     }
     const selected = this.storage.bundledBaseSchemas().find((schema) => schema.engineVersion === engineVersion);
     if (!selected) return;
-    const scope = activeScopeUri();
+    const scope = this.selectedScopeUri();
     const currentStack = getSchemaStack(scope);
     const withoutBundledBase = currentStack.filter((item) => !isBundledBaseSchemaPath(item));
     await updateSchemaStack([...withoutBundledBase, selected.relativePath], scope);
@@ -169,7 +178,7 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
       });
       return;
     }
-    const entry = this.storage.registryFor(activeScopeUri() ?? editor.document.uri).lookup(name);
+    const entry = (await this.storage.ensureLoadedFor(this.selectedScopeUri() ?? editor.document.uri)).lookup(name);
     const snippet = new vscode.SnippetString();
     snippet.appendText(`${name}=`);
     if (entry?.entry.defaultValue !== undefined) {
@@ -182,27 +191,33 @@ export class IniTweakLabViewProvider implements vscode.WebviewViewProvider, Work
 
   private render(): string {
     const nonce = getNonce();
-    const scope = activeScopeUri();
+    const scope = this.selectedScopeUri();
+    this.ensureScopeLoading(scope);
     const registry = this.storage.registryFor(scope);
     const packs = registry.getPacks().sort((a, b) => b.priority - a.priority);
     const activeBase = packs.find((pack) => /^ue\d+\.\d+-base$/i.test(pack.pack.id));
     const cvarCount = registry.all().length;
-    const activeScope = scope ? (vscode.workspace.getWorkspaceFolder(scope)?.name ?? scope.fsPath) : 'Workspace';
+    const activeScope = this.scopeLabel(scope);
     const query = this.state.cvarQuery;
     const cvarResults = registry.search(query, 100);
+    const trusted = vscode.workspace.isTrusted;
     return `<!doctype html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <style nonce="${nonce}">
 :root{color-scheme:dark light}
 body{font-family:var(--vscode-font-family);font-size:12px;margin:0;color:var(--vscode-foreground);background:var(--vscode-sideBar-background)}
-button,input{font:inherit}
+button,input,select{font:inherit}
 .shell{display:flex;flex-direction:column;min-height:100vh}
 .tabs{display:flex;gap:2px;overflow:auto;border-bottom:1px solid var(--vscode-panel-border);background:var(--vscode-sideBarSectionHeader-background)}
 .tab{border:0;border-radius:0;padding:8px 10px;background:transparent;color:var(--vscode-descriptionForeground);cursor:pointer;white-space:nowrap}
 .tab:hover,.tab:focus{background:var(--vscode-list-hoverBackground);color:var(--vscode-foreground);outline:1px solid var(--vscode-focusBorder);outline-offset:-1px}
 .tab.active{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}
 main{padding:12px;display:flex;flex-direction:column;gap:12px}
+.scopebar{display:grid;grid-template-columns:1fr;gap:6px;border-bottom:1px solid var(--vscode-panel-border);padding:8px 12px;background:var(--vscode-sideBar-background)}
+.scopebar label{display:grid;gap:3px}.scopebar select{min-width:0;border:1px solid var(--vscode-dropdown-border,var(--vscode-panel-border));background:var(--vscode-dropdown-background);color:var(--vscode-dropdown-foreground);padding:5px}
+.trust{color:var(--vscode-descriptionForeground)}
+.trust.restricted{color:var(--vscode-testing-iconFailed)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
 .stat,.empty,.result,.section{border:1px solid var(--vscode-panel-border);background:var(--vscode-editor-background);border-radius:6px;padding:10px}
 .stat strong,.eyebrow{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--vscode-descriptionForeground);margin-bottom:4px}
@@ -210,6 +225,7 @@ main{padding:12px;display:flex;flex-direction:column;gap:12px}
 h1,h2{margin:0 0 8px}h1{font-size:16px}h2{font-size:13px}.muted{color:var(--vscode-descriptionForeground)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.actions{display:grid;grid-template-columns:1fr;gap:6px}
 .button{border:0;border-radius:4px;padding:8px;text-align:left;background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer}
+.button[disabled]{opacity:.55;cursor:not-allowed}
 .button:hover,.button:focus{background:var(--vscode-button-secondaryHoverBackground);outline:1px solid var(--vscode-focusBorder);outline-offset:1px}.button.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}
 table{width:100%;border-collapse:collapse;font-size:11px}td,th{border:1px solid var(--vscode-panel-border);padding:5px;text-align:left;vertical-align:top}code,pre{font-family:var(--vscode-editor-font-family)}
 .search{display:flex;gap:6px}.search input{min-width:0;flex:1;border:1px solid var(--vscode-input-border,var(--vscode-panel-border));background:var(--vscode-input-background);color:var(--vscode-input-foreground);padding:7px;border-radius:4px}
@@ -218,6 +234,7 @@ table{width:100%;border-collapse:collapse;font-size:11px}td,th{border:1px solid 
 </style></head><body>
 <div class="shell">
 ${this.renderTabs()}
+${this.renderScopeSelector(scope, trusted)}
 <main>
 ${this.renderStats(activeBase?.pack.displayName ?? 'None selected', activeScope, cvarCount)}
 ${this.renderActiveView(packs, cvarResults)}
@@ -228,9 +245,14 @@ const vscode = acquireVsCodeApi();
 document.querySelectorAll('[data-view]').forEach((button) => {
   button.addEventListener('click', () => vscode.postMessage({ command: 'setView', view: button.dataset.view }));
 });
+const scopeSelect = document.querySelector('[data-scope-select]');
+if (scopeSelect) {
+  scopeSelect.addEventListener('change', () => vscode.postMessage({ command: 'selectScope', scopeKey: scopeSelect.value }));
+}
 document.addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.disabled) return;
   if (button.dataset.engineVersion) {
     vscode.postMessage({ command: 'selectEngineVersion', engineVersion: button.dataset.engineVersion });
     return;
@@ -310,6 +332,23 @@ window.addEventListener('message', (event) => {
       .join('')}</nav>`;
   }
 
+  private renderScopeSelector(scope: vscode.Uri | undefined, trusted: boolean): string {
+    const options = this.scopeOptions();
+    const selected = options.some((option) => option.key === this.state.selectedScopeKey)
+      ? this.state.selectedScopeKey
+      : 'active';
+    const trustText = trusted ? 'Trusted workspace' : 'Restricted Mode - read-only';
+    return `<section class="scopebar" aria-label="Workbench scope">
+<label><span class="eyebrow">Scope</span><select data-scope-select>${options
+      .map(
+        (option) =>
+          `<option value="${escapeHtml(option.key)}"${option.key === selected ? ' selected' : ''}>${escapeHtml(option.label)}</option>`
+      )
+      .join('')}</select></label>
+<div class="trust ${trusted ? '' : 'restricted'}">${escapeHtml(trustText)} - ${escapeHtml(this.scopeLabel(scope))}</div>
+</section>`;
+  }
+
   private renderStats(baseSchema: string, activeScope: string, cvarCount: number): string {
     return `<section class="stats" aria-label="Active schema summary">
 <div class="stat"><strong>Base schema</strong><span>${escapeHtml(baseSchema)}</span></div>
@@ -353,10 +392,11 @@ ${this.renderCvars(cvarResults.slice(0, 12), true)}`;
   private renderSchemaStack(packs: LoadedSchemaPack[], compact = false): string {
     const bundled = this.storage.bundledBaseSchemas();
     const activeEngineVersion = packs.find((pack) => /^ue\d+\.\d+-base$/i.test(pack.pack.id))?.pack.target?.engineVersion;
+    const trustAttrs = vscode.workspace.isTrusted ? '' : ' disabled aria-disabled="true" title="Trust this workspace to update schema settings"';
     const versionButtons = bundled
       .map((schema) => {
         const active = schema.engineVersion === activeEngineVersion;
-        return `<button class="button ${active ? 'primary' : ''}" data-engine-version="${escapeHtml(schema.engineVersion)}" type="button">UE ${escapeHtml(schema.engineVersion)}${active ? ' - active' : ''}</button>`;
+        return `<button class="button ${active ? 'primary' : ''}" data-engine-version="${escapeHtml(schema.engineVersion)}" type="button"${trustAttrs}>UE ${escapeHtml(schema.engineVersion)}${active ? ' - active' : ''}</button>`;
       })
       .join('');
     const rows = packs
@@ -400,15 +440,49 @@ ${packs.length ? `<table><thead><tr><th>Role</th><th>Name</th><th>CVars</th><th>
 
   private renderActions(): string {
     const result = this.state.result?.kind === 'error' ? this.renderResult('error') : '';
+    const trustAttrs = vscode.workspace.isTrusted ? '' : ' disabled aria-disabled="true" title="Trust this workspace to write schema files or settings"';
     return `${result}<section class="section"><h2>Commands</h2><div class="actions">
 <button class="button" data-run-command="iniTweakLab.validateCurrentFile" type="button">Validate current file</button>
-<button class="button" data-run-command="iniTweakLab.importCvarDump" type="button">Import CVar dump</button>
-<button class="button" data-run-command="iniTweakLab.importSchemaFile" type="button">Import schema file</button>
-<button class="button" data-run-command="iniTweakLab.createWorkspaceSchema" type="button">Create workspace schema</button>
+<button class="button" data-run-command="iniTweakLab.importCvarDump" type="button"${trustAttrs}>Import CVar dump</button>
+<button class="button" data-run-command="iniTweakLab.importSchemaFile" type="button"${trustAttrs}>Import schema file</button>
+<button class="button" data-run-command="iniTweakLab.createWorkspaceSchema" type="button"${trustAttrs}>Create workspace schema</button>
 <button class="button" data-run-command="iniTweakLab.generateUnrealRendererBlock" type="button">Generate renderer block</button>
 <button class="button" data-run-command="iniTweakLab.sortCurrentSection" type="button">Sort current section</button>
 <button class="button" data-run-command="iniTweakLab.commentOutSelectedTweaks" type="button">Comment selected tweaks</button>
 </div></section>`;
+  }
+
+  private selectedScopeUri(): vscode.Uri | undefined {
+    if (this.state.selectedScopeKey.startsWith('workspace:')) {
+      const index = Number(this.state.selectedScopeKey.slice('workspace:'.length));
+      return vscode.workspace.workspaceFolders?.[index]?.uri ?? activeScopeUri();
+    }
+    if (this.state.selectedScopeKey === 'document') {
+      return vscode.window.activeTextEditor?.document.uri ?? activeScopeUri();
+    }
+    return activeScopeUri();
+  }
+
+  private scopeOptions(): Array<{ key: string; label: string }> {
+    const options: Array<{ key: string; label: string }> = [{ key: 'active', label: 'Active editor scope' }];
+    for (const [index, folder] of (vscode.workspace.workspaceFolders ?? []).entries()) {
+      options.push({ key: `workspace:${index}`, label: folder.name });
+    }
+    const activeDocument = vscode.window.activeTextEditor?.document.uri;
+    if (activeDocument && !vscode.workspace.getWorkspaceFolder(activeDocument)) {
+      options.push({ key: 'document', label: activeDocument.fsPath || activeDocument.toString() });
+    }
+    return options;
+  }
+
+  private scopeLabel(scope: vscode.Uri | undefined): string {
+    if (!scope) return 'Workspace';
+    return vscode.workspace.getWorkspaceFolder(scope)?.name ?? scope.fsPath;
+  }
+
+  private ensureScopeLoading(scope: vscode.Uri | undefined): void {
+    if (this.storage.isLoadedFor(scope)) return;
+    void this.storage.ensureLoadedFor(scope).then(() => this.refreshWorkbench());
   }
 }
 
@@ -430,128 +504,6 @@ function toWorkbenchCvarResult(entry: ResolvedCvarEntry): WorkbenchCvarResult {
       .join(' | '),
     help: entry.entry.help
   };
-}
-
-function markdownToHtml(markdown: string): string {
-  const lines = markdown.split(/\r?\n/);
-  const html: string[] = [];
-  let inList = false;
-  let inTable = false;
-  let inCodeBlock = false;
-  const closeList = (): void => {
-    if (inList) {
-      html.push('</ul>');
-      inList = false;
-    }
-  };
-  const closeTable = (): void => {
-    if (inTable) {
-      html.push('</tbody></table>');
-      inTable = false;
-    }
-  };
-  for (const line of lines) {
-    if (line.startsWith('```')) {
-      closeList();
-      closeTable();
-      if (inCodeBlock) {
-        html.push('</code></pre>');
-        inCodeBlock = false;
-      } else {
-        html.push('<pre><code>');
-        inCodeBlock = true;
-      }
-      continue;
-    }
-    if (inCodeBlock) {
-      html.push(`${escapeHtml(line)}\n`);
-      continue;
-    }
-    if (line.startsWith('# ')) {
-      closeList();
-      closeTable();
-      html.push(`<h1>${inlineMarkdown(line.slice(2))}</h1>`);
-      continue;
-    }
-    if (line.startsWith('## ')) {
-      closeList();
-      closeTable();
-      html.push(`<h2>${inlineMarkdown(line.slice(3))}</h2>`);
-      continue;
-    }
-    if (line.startsWith('### ')) {
-      closeList();
-      closeTable();
-      html.push(`<h3>${inlineMarkdown(line.slice(4))}</h3>`);
-      continue;
-    }
-    if (/^\s*\|/.test(line)) {
-      closeList();
-      const cells = parseTableCells(line);
-      if (cells.length === 0 || cells.every((cell) => /^:?-{3,}:?$/.test(cell.trim()))) continue;
-      if (!inTable) {
-        html.push('<table><tbody>');
-        inTable = true;
-      }
-      html.push(`<tr>${cells.map((cell) => `<td>${inlineMarkdown(cell.trim())}</td>`).join('')}</tr>`);
-      continue;
-    }
-    const listItem = line.match(/^\s*-\s+(.+)$/);
-    if (listItem) {
-      closeTable();
-      if (!inList) {
-        html.push('<ul>');
-        inList = true;
-      }
-      html.push(`<li>${inlineMarkdown(listItem[1])}</li>`);
-      continue;
-    }
-    if (!line.trim()) {
-      closeList();
-      closeTable();
-      continue;
-    }
-    closeList();
-    closeTable();
-    html.push(`<p>${inlineMarkdown(line)}</p>`);
-  }
-  closeList();
-  closeTable();
-  if (inCodeBlock) html.push('</code></pre>');
-  return html.join('');
-}
-
-function parseTableCells(line: string): string[] {
-  const trimmed = line.trim();
-  const withoutOuterPipes = trimmed.replace(/^\|/, '').replace(/\|$/, '');
-  return withoutOuterPipes.split('|').map((cell) => cell.trim());
-}
-
-function inlineMarkdown(value: string): string {
-  return escapeHtml(value)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, href: string) => renderMarkdownLink(label, href));
-}
-
-function renderMarkdownLink(label: string, href: string): string {
-  const safeHref = toSafeMarkdownHref(href);
-  if (!safeHref) return label;
-  return `<a href="${safeHref}">${label}</a>`;
-}
-
-function toSafeMarkdownHref(href: string): string | undefined {
-  const decoded = decodeHtmlEntities(href.trim());
-  if (!/^https?:\/\//i.test(decoded)) return undefined;
-  return escapeHtml(decoded);
-}
-
-function decodeHtmlEntities(value: string): string {
-  return value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
 }
 
 function getNonce(): string {

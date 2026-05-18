@@ -13,6 +13,9 @@ describe('multi-root schema routing source contracts', () => {
     const storage = await source('src/storage/schemaStorage.ts');
 
     expect(storage).toContain('registryFor(scope?: vscode.Uri)');
+    expect(storage).toContain('ensureLoadedFor(scope?: vscode.Uri)');
+    expect(storage).toContain('loaded: false');
+    expect(storage).toContain('state.loaded = true');
     expect(storage).toContain('reload(scope?: vscode.Uri)');
     expect(storage).toContain('scopeKey(scope)');
     expect(storage).toContain('watchSchema(schemaPath, key)');
@@ -40,7 +43,7 @@ describe('multi-root schema routing source contracts', () => {
 
     for (const file of files) {
       const text = await source(file);
-      expect(text, file).toContain('registryFor(document.uri)');
+      expect(text, file).toContain('ensureLoadedFor(document.uri)');
     }
   });
 
@@ -54,14 +57,15 @@ describe('multi-root schema routing source contracts', () => {
     for (const file of files) {
       const text = await source(file);
       expect(text, file).toContain('activeScopeUri');
-      expect(text, file).toContain('registryFor(');
+      expect(text, file).toMatch(/(registryFor|ensureLoadedFor)\(/);
     }
   });
 
   it('unified Workbench owns schema stack rendering and updates the captured active scope', async () => {
     const panel = await source('src/webview/uiViewProvider.ts');
 
-    expect(panel).toContain('const scope = activeScopeUri();');
+    expect(panel).toContain('selectedScopeUri()');
+    expect(panel).toContain("case 'selectScope':");
     expect(panel).toContain("this.state.activeView = 'schemaStack'");
     expect(panel).toContain('updateSchemaStack([...withoutBundledBase, selected.relativePath], scope)');
     expect(panel).not.toContain('createWebviewPanel');

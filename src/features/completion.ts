@@ -24,7 +24,7 @@ export function registerCompletionProvider(context: vscode.ExtensionContext, sto
     vscode.languages.registerCompletionItemProvider(
       'ini-tweak',
       {
-        provideCompletionItems(document, position, token, completionContext) {
+        async provideCompletionItems(document, position, token, completionContext) {
           if (token.isCancellationRequested) return undefined;
           const fullLine = document.lineAt(position.line).text;
           const line = fullLine.slice(0, position.character);
@@ -47,7 +47,7 @@ export function registerCompletionProvider(context: vscode.ExtensionContext, sto
           }
 
           if (currentContext.kind === 'value') {
-            const registry = storage.registryFor(document.uri);
+            const registry = await storage.ensureLoadedFor(document.uri);
             return new vscode.CompletionList(
               getValueCompletions(currentContext.key, registry).map((candidate) =>
                 toCompletionItem(candidate, toVsCodeRange(position.line, currentContext.replaceRange))
@@ -56,7 +56,7 @@ export function registerCompletionProvider(context: vscode.ExtensionContext, sto
             );
           }
 
-          const registry = storage.registryFor(document.uri);
+          const registry = await storage.ensureLoadedFor(document.uri);
           const cvarCandidates = getKeyCompletions(registry, currentContext.prefix, config.maxCompletionItems, {
             matchMode: config.completionMatchMode,
             fuzzyFallback:

@@ -30,7 +30,7 @@ describe('Workbench UX source contracts', () => {
   });
 
   it('supports expected markdown structures in Workbench results', async () => {
-    const source = await readFile(resolve(process.cwd(), 'src/webview/uiViewProvider.ts'), 'utf8');
+    const source = await readFile(resolve(process.cwd(), 'src/webview/markdown.ts'), 'utf8');
 
     expect(source).toContain("line.startsWith('### ')");
     expect(source).toContain('const listItem = line.match');
@@ -38,6 +38,17 @@ describe('Workbench UX source contracts', () => {
     expect(source).toContain("line.startsWith('```')");
     expect(source).toContain('renderMarkdownLink');
     expect(source).toContain('toSafeMarkdownHref');
+    expect(source).toContain('rel="noopener noreferrer"');
+  });
+
+  it('renders explicit scope and restricted-mode state in the Workbench', async () => {
+    const source = await readFile(resolve(process.cwd(), 'src/webview/uiViewProvider.ts'), 'utf8');
+
+    expect(source).toContain('renderScopeSelector');
+    expect(source).toContain('data-scope-select');
+    expect(source).toContain('vscode.workspace.isTrusted');
+    expect(source).toContain('Restricted Mode');
+    expect(source).toContain('aria-disabled');
   });
 
   it('keeps schema-diff precondition errors visible in the Workbench', async () => {
