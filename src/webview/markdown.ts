@@ -17,7 +17,15 @@ export function markdownToHtml(markdown: string): string {
       inTable = false;
     }
   };
+  const flushPendingTableRow = (): void => {
+    if (!pendingTableRow) return;
+    html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
+    pendingTableRow = undefined;
+  };
   for (const line of lines) {
+    if (pendingTableRow && !isMarkdownTableRow(line)) {
+      flushPendingTableRow();
+    }
     if (line.startsWith('```')) {
       closeList();
       closeTable();
@@ -68,8 +76,9 @@ export function markdownToHtml(markdown: string): string {
         continue;
       }
       if (!inTable && pendingTableRow) {
-        html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
-        pendingTableRow = undefined;
+        flushPendingTableRow();
+        pendingTableRow = cells;
+        continue;
       }
       if (hasMarkdownTableDivider(cells)) continue;
       if (!inTable) {
@@ -78,10 +87,6 @@ export function markdownToHtml(markdown: string): string {
       }
       html.push(renderTableRow(cells));
       continue;
-    }
-    if (pendingTableRow) {
-      html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
-      pendingTableRow = undefined;
     }
     const listItem = line.match(/^\s*-\s+(.+)$/);
     if (listItem) {
@@ -102,7 +107,7 @@ export function markdownToHtml(markdown: string): string {
     closeTable();
     html.push('<p>' + inlineMarkdown(line) + '</p>');
   }
-  if (pendingTableRow) html.push('<p>' + inlineMarkdown(pendingTableRow.join(' | ')) + '</p>');
+  flushPendingTableRow();
   closeList();
   closeTable();
   if (inCodeBlock) html.push('</code></pre>');
