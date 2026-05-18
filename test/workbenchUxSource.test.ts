@@ -35,6 +35,8 @@ describe('Workbench UX source contracts', () => {
     expect(source).toContain("line.startsWith('### ')");
     expect(source).toContain('const listItem = line.match');
     expect(source).toContain('parseTableCells');
+    expect(source).toContain('isMarkdownTableRow');
+    expect(source).toContain('hasMarkdownTableDivider');
     expect(source).toContain("line.startsWith('```')");
     expect(source).toContain('renderMarkdownLink');
     expect(source).toContain('toSafeMarkdownHref');

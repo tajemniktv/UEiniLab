@@ -14,6 +14,8 @@ describe('multi-root schema routing source contracts', () => {
 
     expect(storage).toContain('registryFor(scope?: vscode.Uri)');
     expect(storage).toContain('ensureLoadedFor(scope?: vscode.Uri)');
+    expect(storage).toContain('loading?: Promise<void>');
+    expect(storage).toContain('if (!force && state.loading)');
     expect(storage).toContain('loaded: false');
     expect(storage).toContain('state.loaded = true');
     expect(storage).toContain('reload(scope?: vscode.Uri)');
@@ -45,6 +47,13 @@ describe('multi-root schema routing source contracts', () => {
       const text = await source(file);
       expect(text, file).toContain('ensureLoadedFor(document.uri)');
     }
+  });
+
+  it('diagnostics re-check document liveness after async schema loading', async () => {
+    const diagnostics = await source('src/features/diagnostics.ts');
+
+    expect(diagnostics).toContain('isDocumentStillOpen(document)');
+    expect(diagnostics).toMatch(/ensureLoadedFor\(document\.uri\)[\s\S]*isDocumentStillOpen\(document\)[\s\S]*collection\.set/);
   });
 
   it('active-editor commands and the Workbench use the active scope registry', async () => {

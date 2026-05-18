@@ -17,6 +17,7 @@ interface RegistryScopeState {
   schemaWatchDisposables: vscode.Disposable[];
   reloadTimer?: ReturnType<typeof globalThis.setTimeout>;
   reloadQueue: Promise<void>;
+  loading?: Promise<void>;
   loaded: boolean;
 }
 
@@ -58,7 +59,7 @@ export class SchemaStorage implements vscode.Disposable {
   async ensureLoadedFor(scope?: vscode.Uri): Promise<SchemaRegistry> {
     const state = this.stateFor(scope);
     if (!state.loaded) {
-      await this.reload(scope);
+      await this.loadScope(scope, false);
     }
     return state.registry;
   }
@@ -73,10 +74,22 @@ export class SchemaStorage implements vscode.Disposable {
       }
       scope = activeConfigurationScope();
     }
+    await this.loadScope(scope, true);
+  }
+
+  private async loadScope(scope: vscode.Uri | undefined, force: boolean): Promise<void> {
     const state = this.stateFor(scope);
+    if (!force && state.loading) {
+      await state.loading;
+      return;
+    }
     const reload = state.reloadQueue.then(() => (this.disposed ? undefined : this.doReload(scope)));
     state.reloadQueue = reload.catch(() => undefined);
-    await reload;
+    const loading = reload.finally(() => {
+      if (state.loading === loading) state.loading = undefined;
+    });
+    state.loading = loading;
+    await loading;
   }
 
   private async doReload(scope?: vscode.Uri): Promise<void> {
@@ -207,6 +220,7 @@ export class SchemaStorage implements vscode.Disposable {
     const state = this.scopes.get(key);
     if (!state) return;
     if (state.reloadTimer) globalThis.clearTimeout(state.reloadTimer);
+    state.loading = undefined;
     this.disposeSchemaWatchers(key);
     this.scopes.delete(key);
   }
